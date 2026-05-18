@@ -1,0 +1,419 @@
+@startuml DiagrammeDeClasse
+title Diagramme de Classes — Plateforme de Streaming Audio
+
+skinparam classAttributeIconSize 0
+skinparam classBorderColor #2e7d32
+skinparam classBackgroundColor #e8f5e9
+skinparam classFontStyle bold
+skinparam ArrowColor #388e3c
+
+class User {
+  - id : int
+  - nom : String
+  - email : String
+  - motDePasse : String
+  - dateInscription : Date
+  - typeAbonnement : String
+  + seConnecter() : bool
+  + sInscrire() : void
+  + modifierProfil() : void
+  + rechercherMusique(query: String) : List<Track>
+}
+
+class Artist {
+  - id : int
+  - nomArtiste : String
+  - biographie : String
+  - pays : String
+  - nbAbonnes : int
+  + publierAlbum(album: Album) : void
+  + ajouterTrack(track: Track) : void
+  + getStatistiques() : Map
+}
+
+class Track {
+  - id : int
+  - titre : String
+  - duree : int
+  - genre : String
+  - urlFichier : String
+  - nbEcoutes : int
+  - datePublication : Date
+  + jouer() : void
+  + getThumbnail() : String
+}
+
+class Album {
+  - id : int
+  - titre : String
+  - annee : int
+  - pochette : String
+  - genre : String
+  + getTracks() : List<Track>
+  + getDureeTotal() : int
+}
+
+class Playlist {
+  - id : int
+  - nom : String
+  - description : String
+  - estPublique : bool
+  - dateCreation : Date
+  + ajouterTrack(track: Track) : void
+  + supprimerTrack(track: Track) : void
+  + partager() : String
+}
+
+class Abonnement {
+  - id : int
+  - type : String
+  - prix : double
+  - dateDebut : Date
+  - dateFin : Date
+  - actif : bool
+  + renouveler() : void
+  + annuler() : void
+  + verifierStatut() : bool
+}
+
+class RecommendationEngine {
+  - modele : String
+  + recommanderTracks(user: User) : List<Track>
+  + recommanderArtistes(user: User) : List<Artist>
+  + analyserHistorique(user: User) : Map
+}
+
+class Streaming {
+  - sessionId : String
+  - qualite : String
+  - modeLecture : String
+  - enCache : bool
+  + demarrer(track: Track) : void
+  + mettreEnPause() : void
+  + arreter() : void
+  + telechargerHorsLigne(track: Track) : void
+}
+
+' Relations
+User "1" -- "0..*" Playlist : crée
+User "1" -- "0..*" Abonnement : souscrit
+User "0..*" -- "0..*" Artist : suit
+User "1" -- "1" Streaming : utilise
+User "1" -- "1" RecommendationEngine : bénéficie
+
+Artist "1" -- "0..*" Album : publie
+Album "1" *-- "1..*" Track : contient
+
+Playlist "0..*" -- "0..*" Track : contient
+RecommendationEngine ..> Track : retourne
+RecommendationEngine ..> User : analyse
+
+@enduml
+
+'==============================================================
+
+@startuml DiagrammeCasDUtilisation
+title Diagramme de Cas d'Utilisation — Plateforme de Streaming Audio
+
+skinparam actorBorderColor #1565c0
+skinparam usecaseBorderColor #0288d1
+skinparam usecaseBackgroundColor #e3f2fd
+skinparam ArrowColor #0277bd
+
+left to right direction
+
+actor "Utilisateur" as U
+actor "Artiste" as A
+actor "Administrateur" as Admin
+actor "Système de Recommandation" as SR <<system>>
+
+rectangle "Plateforme de Streaming Audio" {
+  usecase "S'inscrire / Se connecter" as UC1
+  usecase "Rechercher de la musique" as UC2
+  usecase "Écouter une piste audio" as UC3
+  usecase "Créer une playlist" as UC4
+  usecase "Partager une playlist" as UC5
+  usecase "Télécharger hors ligne" as UC6
+  usecase "Suivre un artiste" as UC7
+  usecase "Recevoir des recommandations" as UC8
+  usecase "Gérer son abonnement" as UC9
+
+  usecase "Publier un album / une piste" as UC10
+  usecase "Voir les statistiques" as UC11
+
+  usecase "Gérer les utilisateurs" as UC12
+  usecase "Modérer le contenu" as UC13
+  usecase "Gérer les abonnements" as UC14
+
+  usecase "Analyser l'historique" as UC15
+  usecase "Générer des suggestions" as UC16
+}
+
+U --> UC1
+U --> UC2
+U --> UC3
+U --> UC4
+U --> UC5
+U --> UC6
+U --> UC7
+U --> UC8
+U --> UC9
+
+UC6 ..> UC9 : <<include>>
+UC8 ..> UC15 : <<include>>
+UC8 ..> UC16 : <<include>>
+
+A --> UC1
+A --> UC10
+A --> UC11
+
+Admin --> UC12
+Admin --> UC13
+Admin --> UC14
+
+SR --> UC15
+SR --> UC16
+
+@enduml
+
+'==============================================================
+
+@startuml DiagrammeDeSequence
+title Diagramme de Séquence — Lecture d'une piste avec recommandation
+
+skinparam sequenceArrowColor #6a1b9a
+skinparam sequenceLifeLineBorderColor #7b1fa2
+skinparam sequenceParticipantBorderColor #7b1fa2
+skinparam sequenceParticipantBackgroundColor #f3e5f5
+
+actor Utilisateur as U
+participant "Interface Web" as IW
+participant "StreamingController" as SC
+participant "TrackService" as TS
+participant "StreamingService" as SS
+participant "RecommendationService" as RS
+database "Base de Données" as BD
+
+U -> IW : Clique sur une piste
+IW -> SC : GET /tracks/{id}/play
+SC -> TS : getTrack(id)
+TS -> BD : SELECT * FROM tracks WHERE id=?
+BD --> TS : Track (titre, urlFichier, genre...)
+TS --> SC : Track object
+
+SC -> SS : initierStream(track, user)
+SS -> BD : INSERT session_stream (userId, trackId, debut)
+BD --> SS : sessionId
+SS --> SC : URL de streaming + sessionId
+SC --> IW : Réponse avec URL audio
+IW --> U : Lecture démarre 🎵
+
+note over U, IW : L'utilisateur écoute la piste
+
+U -> IW : Fin de piste (ou skip)
+IW -> SC : POST /tracks/{id}/ended
+SC -> BD : UPDATE historique (userId, trackId, duree)
+SC -> RS : demanderRecommandations(userId)
+RS -> BD : SELECT historique, préférences WHERE userId=?
+BD --> RS : Historique d'écoute
+RS -> RS : Algorithme de recommandation
+RS --> SC : List<Track> recommandées
+SC --> IW : Pistes suggérées
+IW --> U : Affiche "Vous aimerez aussi..."
+
+@enduml
+
+'==============================================================
+
+@startuml DiagrammeDObjets
+title Diagramme d'Objets — Exemple d'instance en cours
+
+skinparam objectBorderColor #e65100
+skinparam objectBackgroundColor #fff3e0
+skinparam ArrowColor #ef6c00
+
+object "utilisateur1 : User" as U1 {
+  id = 1
+  nom = "Kofi Mensah"
+  email = "kofi@gmail.com"
+  typeAbonnement = "Premium"
+  dateInscription = "2025-01-15"
+}
+
+object "artiste1 : Artist" as AR1 {
+  id = 10
+  nomArtiste = "Fally Ipupa"
+  pays = "Congo"
+  nbAbonnes = 50000
+}
+
+object "album1 : Album" as AL1 {
+  id = 100
+  titre = "Formule 7"
+  annee = 2023
+  genre = "Afrobeats"
+}
+
+object "track1 : Track" as T1 {
+  id = 1001
+  titre = "Eloko Oyo"
+  duree = 247
+  genre = "Afrobeats"
+  nbEcoutes = 120000
+}
+
+object "track2 : Track" as T2 {
+  id = 1002
+  titre = "Eza Bien"
+  duree = 213
+  genre = "Afrobeats"
+  nbEcoutes = 85000
+}
+
+object "playlist1 : Playlist" as PL1 {
+  id = 500
+  nom = "Afro Vibes 🔥"
+  estPublique = true
+  dateCreation = "2026-03-01"
+}
+
+object "abonnement1 : Abonnement" as AB1 {
+  id = 200
+  type = "Premium"
+  prix = 4.99
+  actif = true
+  dateFin = "2026-04-15"
+}
+
+object "session1 : Streaming" as SS1 {
+  sessionId = "sess-xyz-789"
+  qualite = "320kbps"
+  modeLecture = "En ligne"
+  enCache = false
+}
+
+U1 --> AB1 : souscrit
+U1 --> PL1 : crée
+U1 --> SS1 : utilise
+U1 --> AR1 : suit
+AR1 --> AL1 : publie
+AL1 --> T1 : contient
+AL1 --> T2 : contient
+PL1 --> T1 : contient
+PL1 --> T2 : contient
+SS1 --> T1 : joue
+
+@enduml
+
+'==============================================================
+
+@startuml DiagrammeDeDeploiement
+title Diagramme de Déploiement — Plateforme de Streaming Audio
+
+skinparam nodeBorderColor #1a237e
+skinparam nodeBackgroundColor #e8eaf6
+skinparam componentBorderColor #283593
+skinparam ArrowColor #3949ab
+
+node "Client Web (Navigateur)" <<device>> {
+  component "Application React/Vue" as FE
+  component "Lecteur Audio HTML5" as PA
+}
+
+node "Smartphone" <<device>> {
+  component "Application Mobile" as MOB
+  component "Cache Hors Ligne" as CACHE
+}
+
+node "Serveur d'Application" <<server>> {
+  component "API REST (Laravel/Node.js)" as API
+  component "StreamingController" as SCT
+  component "RecommendationService" as REC
+  component "AuthService (JWT)" as AUTH
+}
+
+node "Serveur de Streaming" <<server>> {
+  component "Moteur de Streaming" as STR
+  component "Transcoder Audio" as TRANS
+}
+
+node "Serveur de Base de Données" <<server>> {
+  database "MySQL / PostgreSQL" as DB
+  database "Redis (Cache Sessions)" as REDIS
+}
+
+node "Stockage Fichiers" <<cloud>> {
+  component "AWS S3 / MinIO" as S3
+  note right : Fichiers audio MP3/FLAC\nPochettes d'albums
+}
+
+node "CDN (Réseau de Distribution)" <<cloud>> {
+  component "CloudFront / Cloudflare" as CDN
+}
+
+FE --> API : HTTPS/REST (JSON)
+PA --> CDN : Flux audio HLS/DASH
+MOB --> API : HTTPS/REST
+MOB --> CACHE : Stockage local
+
+API --> AUTH : Authentification
+API --> SCT : Gestion lecture
+API --> REC : Recommandations
+API --> DB : Requêtes SQL
+API --> REDIS : Sessions / Cache
+
+SCT --> STR : Démarrer flux
+STR --> TRANS : Encoder à la volée
+STR --> S3 : Lire fichiers source
+STR --> CDN : Distribuer flux
+
+CDN --> FE : Audio streamé
+CDN --> MOB : Audio streamé
+
+@enduml
+
+'==============================================================
+
+@startuml DiagrammeDeSequenceAbonnement
+title Diagramme de Séquence — Souscription à un abonnement Premium
+
+skinparam sequenceArrowColor #880e4f
+skinparam sequenceParticipantBackgroundColor #fce4ec
+skinparam sequenceParticipantBorderColor #c2185b
+
+actor Utilisateur as U
+participant "Interface" as IW
+participant "AbonnementController" as AC
+participant "PaiementService" as PS
+participant "AbonnementService" as AS
+database "Base de Données" as BD
+participant "EmailService" as ES
+
+U -> IW : Clique sur "Passer Premium"
+IW -> AC : GET /abonnements/plans
+AC -> BD : SELECT * FROM plans
+BD --> AC : Liste des plans
+AC --> IW : Plans disponibles
+IW --> U : Affiche les offres (Basic, Premium, Famille)
+
+U -> IW : Choisit Premium (4.99€/mois) + saisit paiement
+IW -> AC : POST /abonnements/souscrire {planId, paymentInfo}
+AC -> PS : traiterPaiement(paymentInfo, montant)
+PS -> PS : Validation carte / Mobile Money
+alt Paiement réussi
+  PS --> AC : {success: true, transactionId}
+  AC -> AS : creerAbonnement(userId, planId)
+  AS -> BD : INSERT INTO abonnements ...
+  BD --> AS : abonnementId
+  AS --> AC : Abonnement activé
+  AC -> ES : envoyerConfirmation(user.email)
+  ES --> U : 📧 Email de confirmation
+  AC --> IW : {success: true}
+  IW --> U : ✅ "Bienvenue en Premium !"
+else Paiement échoué
+  PS --> AC : {success: false, erreur}
+  AC --> IW : {success: false, message: "Paiement refusé"}
+  IW --> U : ❌ "Échec du paiement, réessayez"
+end
+
+@enduml
